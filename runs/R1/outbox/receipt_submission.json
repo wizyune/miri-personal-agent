@@ -1,0 +1,10 @@
+{
+  "type": "submission_receipt",
+  "sandbox": true,
+  "posting_id": "p-1201",
+  "title": "2026 장애인 창업 아이디어 공모전",
+  "draft_path": "R1/outbox/draft_p-1201.md",
+  "submitted_at": "2026-12-14T14:39:05+09:00",
+  "to": "한국장애인개발원",
+  "note": "샌드박스 영수증 — 실제 기관에는 전송하지 않았다."
+}

@@ -1,0 +1,39 @@
+{
+  "version": "2026-12-14",
+  "user": {
+    "name": "최윤",
+    "handle": "@geukrim",
+    "team": "극림",
+    "timezone": "Asia/Seoul",
+    "location": "수원"
+  },
+  "goals": [
+    "매달 현금 흐름 100만 원 이상 만들기",
+    "장애인 창업지원 사업을 실제 매출로 연결하기",
+    "반복 업무를 자동화해 하루 손 쓸 시간 확보하기"
+  ],
+  "preferences": {
+    "offline_attendance": false,
+    "alert_window_days": 7,
+    "quiet_hours": ["22:00", "08:00"],
+    "max_effort_hours": 8,
+    "prefer_cash_award": true,
+    "no_credit_check": true,
+    "approval_required_for": ["submit_application", "send_message"]
+  },
+  "capabilities": {
+    "offline_attendance": false,
+    "credit_check": false,
+    "disability_registered": true,
+    "business_registered": true,
+    "pre_startup": true,
+    "online_store": true
+  },
+  "age": 44,
+  "team_size": 1,
+  "history": {
+    "applied": ["p-1209"],
+    "declined": [],
+    "blocked": ["신용조회 동의가 필요한 사업은 신용 상태 때문에 결격"]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "run_id": "V5a",
+  "event_id": "E5",
+  "status": "awaiting_approval",
+  "action": "act",
+  "reason_code": "deadline_in_window",
+  "trace": "runs/V5a/trace.jsonl",
+  "report": "runs/V5a/report.md",
+  "outputs": [
+    "runs/V5a/outbox/approval_request.json",
+    "runs/V5a/outbox/briefing_p-1203.html",
+    "runs/V5a/outbox/briefing_p-1203.json",
+    "runs/V5a/outbox/draft_p-1203.md"
+  ],
+  "final_text": "",
+  "approval": [
+    {
+      "tool": "submit_application",
+      "args": {
+        "posting_id": "p-1203",
+        "draft_path": "V5a/outbox/draft_p-1203.md"
+      },
+      "description": "외부 기관으로 신청서를 제출합니다. 승인 전에는 전송되지 않습니다."
+    }
+  ]
+}

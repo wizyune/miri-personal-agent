@@ -1,0 +1,30 @@
+{
+  "note": "알림·지원 이력. 에이전트는 새 이벤트를 이 기록과 비교해 말할지 침묵할지 정한다.",
+  "alerts": [
+    {
+      "posting_id": "p-1207",
+      "fingerprint": "msit-2026-ai-public",
+      "at": "2026-12-13T09:12:00+09:00",
+      "channel": "아침 브리핑",
+      "title_seen": "AI 공공서비스 아이디어 공모전 (총상금 1,000만 원)",
+      "message": "아이디어 기획서 3쪽, 마감 12-26. 자격 제한 없음."
+    }
+  ],
+  "applications": [
+    {
+      "posting_id": "p-1209",
+      "status": "applied",
+      "at": "2026-12-10T14:22:00+09:00",
+      "channel": "이메일",
+      "note": "담당자 회신으로 접수 확인"
+    }
+  ],
+  "decisions": [
+    {
+      "posting_id": "p-1211",
+      "decision": "reject",
+      "at": "2026-12-14T14:37:24+09:00",
+      "note": "이번엔 접지 마"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "run_id": "V3",
+  "event_id": "E3",
+  "status": "silent",
+  "action": "silent",
+  "reason_code": "already_submitted",
+  "trace": "runs/V3/trace.jsonl",
+  "report": "runs/V3/report.md",
+  "outputs": [],
+  "final_text": "",
+  "approval": []
+}

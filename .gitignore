@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/*/archive_after.json.bak
+submission/assets/video_work/
+submission/assets/voice/

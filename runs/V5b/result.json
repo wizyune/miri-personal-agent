@@ -1,0 +1,12 @@
+{
+  "run_id": "V5b",
+  "event_id": "E5",
+  "status": "silent",
+  "action": "silent",
+  "reason_code": "ineligible",
+  "trace": "runs/V5b/trace.jsonl",
+  "report": "runs/V5b/report.md",
+  "outputs": [],
+  "final_text": "",
+  "approval": []
+}

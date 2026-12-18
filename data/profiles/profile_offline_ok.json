@@ -1,0 +1,34 @@
+{
+  "version": "2026-12-14",
+  "note": "개인화 실험용 프로필 A — 오프라인 참석이 가능한 사용자. R5에서 profile.json(불가)과 비교한다.",
+  "user": {
+    "name": "최윤",
+    "handle": "@geukrim",
+    "team": "극림",
+    "timezone": "Asia/Seoul",
+    "location": "수원"
+  },
+  "goals": [
+    "매달 현금 흐름 100만 원 이상 만들기",
+    "장애인 창업지원 사업을 실제 매출로 연결하기"
+  ],
+  "preferences": {
+    "offline_attendance": true,
+    "alert_window_days": 7,
+    "quiet_hours": ["22:00", "08:00"],
+    "max_effort_hours": 8,
+    "prefer_cash_award": true,
+    "no_credit_check": true
+  },
+  "capabilities": {
+    "offline_attendance": true,
+    "credit_check": false,
+    "disability_registered": true,
+    "business_registered": true,
+    "pre_startup": true,
+    "online_store": true
+  },
+  "age": 44,
+  "team_size": 1,
+  "history": {"applied": ["p-1209"], "declined": []}
+}

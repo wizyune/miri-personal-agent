@@ -1,0 +1,27 @@
+{
+  "run_id": "R1",
+  "event_id": "E1",
+  "status": "acted",
+  "action": "act",
+  "reason_code": "deadline_in_window",
+  "trace": "runs/R1/trace.jsonl",
+  "report": "runs/R1/report.md",
+  "outputs": [
+    "runs/R1/outbox/approval_request.json",
+    "runs/R1/outbox/briefing_p-1201.html",
+    "runs/R1/outbox/briefing_p-1201.json",
+    "runs/R1/outbox/draft_p-1201.md",
+    "runs/R1/outbox/receipt_submission.json"
+  ],
+  "final_text": "2026 장애인 창업 아이디어 공모전 — 판단 act/deadline_in_window. 마감까지 5.4일 — 아침 브리핑에 올린다\n브리핑 카드: R1/outbox/briefing_p-1201.html\n초안: R1/outbox/draft_p-1201.md\n제출 승인을 받아 샌드박스 영수증을 남겼다(실제 기관 전송은 없다).",
+  "approval": [
+    {
+      "tool": "submit_application",
+      "args": {
+        "posting_id": "p-1201",
+        "draft_path": "R1/outbox/draft_p-1201.md"
+      },
+      "description": "외부 기관으로 신청서를 제출합니다. 승인 전에는 전송되지 않습니다."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "run_id": "R1",
+  "posting_id": "p-1201",
+  "requests": [
+    {
+      "tool": "submit_application",
+      "args": {
+        "posting_id": "p-1201",
+        "draft_path": "R1/outbox/draft_p-1201.md"
+      },
+      "description": "외부 기관으로 신청서를 제출합니다. 승인 전에는 전송되지 않습니다."
+    }
+  ]
+}

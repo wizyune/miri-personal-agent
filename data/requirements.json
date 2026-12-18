@@ -1,0 +1,27 @@
+{
+  "postings": {
+    "p-1201": [
+      {"demand": "disability_registered", "value": true, "clause": "장애인복지법 제32조에 따라 등록된 장애인"},
+      {"demand": "team_size_max", "value": 3, "clause": "개인 또는 3인 이하 팀 단위로 참가할 수 있다"},
+      {"demand": "offline_attendance", "value": false, "clause": "최종 선정은 서면 심사로만 이루어지며 별도 발표는 없다"}
+    ],
+    "p-1203": [
+      {"demand": "offline_attendance", "value": true, "clause": "서류 통과 시 최종 발표는 광주 현장 참석이 필수다"},
+      {"demand": "pre_startup", "value": true, "clause": "예비창업자 또는 창업 3년 이내 기업"}
+    ],
+    "p-1205": [
+      {"demand": "max_age", "value": 39, "clause": "만 39세 이하 청년 창업자"},
+      {"demand": "credit_check", "value": true, "clause": "신청 시 신용조회 동의가 필요하다"}
+    ],
+    "p-1207": [
+      {"demand": "min_age", "value": 19, "clause": "대한민국 국민 누구나"}
+    ],
+    "p-1209": [
+      {"demand": "business_registered", "value": true, "clause": "소상공인 사업자등록 보유자"}
+    ],
+    "p-1211": [
+      {"demand": "pre_startup", "value": true, "clause": "예비창업자 또는 사회적경제기업"},
+      {"demand": "online_store", "value": true, "clause": "온라인 스토어 운영이 가능한 자"}
+    ]
+  }
+}

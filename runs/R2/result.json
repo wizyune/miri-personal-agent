@@ -1,0 +1,12 @@
+{
+  "run_id": "R2",
+  "event_id": "E2",
+  "status": "silent",
+  "action": "silent",
+  "reason_code": "duplicate",
+  "trace": "runs/R2/trace.jsonl",
+  "report": "runs/R2/report.md",
+  "outputs": [],
+  "final_text": "",
+  "approval": []
+}
