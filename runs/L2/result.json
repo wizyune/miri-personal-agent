@@ -1,0 +1,29 @@
+{
+  "run_id": "L2",
+  "event_id": "E1",
+  "status": "acted",
+  "action": "act",
+  "reason_code": "deadline_in_window",
+  "model": "responses:gpt-6.1-sol",
+  "llm_calls": 8,
+  "trace": "runs/L2/trace.jsonl",
+  "report": "runs/L2/report.md",
+  "outputs": [
+    "runs/L2/outbox/approval_request.json",
+    "runs/L2/outbox/briefing_p-1201.html",
+    "runs/L2/outbox/briefing_p-1201.json",
+    "runs/L2/outbox/draft_p-1201.md",
+    "runs/L2/outbox/receipt_submission.json"
+  ],
+  "final_text": "극림에 적합한 장애인 창업 아이디어 공모전입니다. 마감은 **2026년 12월 19일 18:00**이며, 등록 장애인 자격이 확인됐고 발표 없이 서면 심사로 진행됩니다. 대상은 500만 원입니다.\n\n브리핑과 신청 초안을 준비했습니다. 다만 사업계획서와 장애인 등록 확인서가 필요하고, 타 기관의 동일 사업 선정 이력도 제출 전에 확인해야 합니다.\n\n**승인 요청 결과:** 신청 도구에서 `SUBMISSION_OK`가 반환됐습니다. 다만 결과가 명시한 것은 **샌드박스 영수증 생성이며 실제 전송은 없었다는 점**입니다. 외부 제출 여부는 확인되지 않았습니다.",
+  "approval": [
+    {
+      "tool": "submit_application",
+      "args": {
+        "draft_path": "L2/outbox/draft_p-1201.md",
+        "posting_id": "p-1201"
+      },
+      "description": "외부 기관으로 신청서를 제출합니다. 승인 전에는 전송되지 않습니다."
+    }
+  ]
+}

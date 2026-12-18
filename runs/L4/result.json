@@ -1,0 +1,14 @@
+{
+  "run_id": "L4",
+  "event_id": "E2",
+  "status": "silent",
+  "action": "silent",
+  "reason_code": "duplicate",
+  "model": "responses:gpt-6.1-sol",
+  "llm_calls": 0,
+  "trace": "runs/L4/trace.jsonl",
+  "report": "runs/L4/report.md",
+  "outputs": [],
+  "final_text": "",
+  "approval": []
+}

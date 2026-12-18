@@ -4,6 +4,8 @@
   "status": "acted",
   "action": "act",
   "reason_code": "deadline_in_window",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/R1/trace.jsonl",
   "report": "runs/R1/report.md",
   "outputs": [

@@ -4,6 +4,10 @@
   It drives the real Deep Agents graph (planning, filesystem, approval
   interrupt) but replaces the LLM's free-form judgement, so a judge can replay
   every run byte-for-byte without an API key.
+* ``responses:<model>`` — a real LLM through the OpenAI Responses API with
+  ``stream=true`` (:class:`miri.responses.ResponsesChatModel`). The endpoint is
+  ``$OPENAI_BASE_URL`` (default ``https://api.openai.com/v1``) and the key is
+  ``$OPENAI_API_KEY``. Example: ``--model responses:gpt-6.1-sol``.
 * anything else — passed to ``init_chat_model`` (e.g. ``openai:gpt-4.1``,
   ``anthropic:claude-sonnet-4-5``). The tools, prompt, gates and approval flow
   are identical; only the text and the choice of tool calls come from the LLM.
@@ -151,6 +155,16 @@ class RuleChatModel(BaseChatModel):
 def build_model(spec: str, ctx: RunContext, scenario: str) -> BaseChatModel:
     if spec.startswith("rule"):
         return RuleChatModel(ctx=ctx, scenario=scenario)
+    if spec.startswith("responses:"):
+        from .responses import ResponsesChatModel
+
+        model_name = spec.split(":", 1)[1].strip()
+        if not model_name:
+            raise ValueError("모델 이름이 필요합니다: --model responses:<model>")
+        return ResponsesChatModel(
+            model=model_name,
+            on_response=lambda meta: ctx.trace.add("llm", spec=spec, **meta),
+        )
     from langchain.chat_models import init_chat_model
 
     return init_chat_model(spec)

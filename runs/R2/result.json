@@ -4,6 +4,8 @@
   "status": "silent",
   "action": "silent",
   "reason_code": "duplicate",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/R2/trace.jsonl",
   "report": "runs/R2/report.md",
   "outputs": [],

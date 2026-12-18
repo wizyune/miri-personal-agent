@@ -4,6 +4,8 @@
   "status": "rejected",
   "action": "act",
   "reason_code": "urgent_deadline",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/R4/trace.jsonl",
   "report": "runs/R4/report.md",
   "outputs": [

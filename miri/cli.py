@@ -107,7 +107,10 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--profile", default=None, help="프로필 파일 경로")
     p_run.add_argument("--decision", default="none", choices=["none", "approve", "reject"])
     p_run.add_argument("--note", default="")
-    p_run.add_argument("--model", default="rule", help="rule 또는 openai:gpt-4.1 처럼 init_chat_model 규격")
+    p_run.add_argument(
+        "--model", default="rule",
+        help="rule | responses:<model> (OpenAI Responses API 스트리밍, OPENAI_BASE_URL·OPENAI_API_KEY) | init_chat_model 규격",
+    )
     p_run.add_argument("--archive", default=None, help="이력 파일 경로(다른 시점 재현용)")
     p_run.set_defaults(func=cmd_run)
 

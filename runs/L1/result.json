@@ -1,0 +1,28 @@
+{
+  "run_id": "L1",
+  "event_id": "E1",
+  "status": "awaiting_approval",
+  "action": "act",
+  "reason_code": "deadline_in_window",
+  "model": "responses:gpt-6.1-sol",
+  "llm_calls": 6,
+  "trace": "runs/L1/trace.jsonl",
+  "report": "runs/L1/report.md",
+  "outputs": [
+    "runs/L1/outbox/approval_request.json",
+    "runs/L1/outbox/briefing_p-1201.html",
+    "runs/L1/outbox/briefing_p-1201.json",
+    "runs/L1/outbox/draft_p-1201.md"
+  ],
+  "final_text": "",
+  "approval": [
+    {
+      "tool": "submit_application",
+      "args": {
+        "draft_path": "L1/outbox/draft_p-1201.md",
+        "posting_id": "p-1201"
+      },
+      "description": "외부 기관으로 신청서를 제출합니다. 승인 전에는 전송되지 않습니다."
+    }
+  ]
+}

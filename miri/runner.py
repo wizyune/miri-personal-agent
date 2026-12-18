@@ -41,6 +41,8 @@ class RunResult:
     outputs: list[str] = field(default_factory=list)
     final_text: str = ""
     approval: list[dict[str, Any]] = field(default_factory=list)
+    model: str = "rule"
+    llm_calls: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -49,6 +51,8 @@ class RunResult:
             "status": self.status,
             "action": self.action,
             "reason_code": self.reason_code,
+            "model": self.model,
+            "llm_calls": self.llm_calls,
             "trace": _safe_rel(self.trace_path),
             "report": _safe_rel(self.report_path),
             "outputs": self.outputs,
@@ -90,6 +94,7 @@ def _report(run_id: str, event: dict[str, Any], posting, gate, trace: Trace,
     actions = trace.of("action")
     evidence = trace.of("evidence")
     recheck = trace.of("recheck")
+    llm_calls = trace.of("llm")
     lines = [
         f"# 실행 기록 {run_id}",
         "",
@@ -97,6 +102,14 @@ def _report(run_id: str, event: dict[str, Any], posting, gate, trace: Trace,
         f"- 이벤트: {event['id']} · {event['kind']} · {event['channel']} · {event['at']}",
         f"- 공고: {posting.id} {posting.title} ({posting.source})",
         f"- 마감: {posting.current.deadline} · rev {posting.current.rev}",
+    ]
+    if trace.of("model"):
+        spec = trace.of("model")[0]["spec"]
+        if llm_calls:
+            lines.append(f"- 모델: `{spec}` — 실 LLM 호출 {len(llm_calls)}회 (OpenAI Responses API, stream=true)")
+        else:
+            lines.append(f"- 모델: `{spec}` — LLM 호출 없음")
+    lines += [
         "",
         "## 1. 입력",
         "",
@@ -124,11 +137,16 @@ def _report(run_id: str, event: dict[str, Any], posting, gate, trace: Trace,
         tc["name"] in {"write_todos", "write_file", "edit_file"} for tc in s["tool_calls"])]
     if steps:
         lines += ["## 4. Deep Agents가 세운 계획", ""]
-        for s in steps:
-            for tc in s["tool_calls"]:
-                if tc["name"] == "write_todos":
-                    for todo in tc["args"].get("todos", []):
-                        lines.append(f"- [ ] {todo.get('content')}")
+        # write_todos may be called again as the work moves on; show the latest list.
+        todo_lists = [tc["args"].get("todos", []) for s in steps for tc in s["tool_calls"]
+                      if tc["name"] == "write_todos"]
+        if todo_lists:
+            for todo in todo_lists[-1]:
+                mark = "x" if todo.get("status") == "completed" else " "
+                lines.append(f"- [{mark}] {todo.get('content')}")
+            if len(todo_lists) > 1:
+                lines.append("")
+                lines.append(f"(write_todos {len(todo_lists)}회 호출 — 마지막 목록 기준)")
         lines += [""]
     lines += ["## 5. 도구 호출", ""]
     if tools or actions:
@@ -163,6 +181,23 @@ def _report(run_id: str, event: dict[str, Any], posting, gate, trace: Trace,
         lines.append("- 없음")
     if final_text:
         lines += ["", "에이전트 마지막 발화:", "", f"> {final_text.replace(chr(10), chr(10) + '> ')}"]
+    if llm_calls:
+        lines += [
+            "",
+            "## 9. LLM 호출 기록",
+            "",
+            f"- 모델: `{llm_calls[0].get('spec', '')}` · OpenAI Responses API · stream=true",
+            f"- 호출 {len(llm_calls)}회 · 토큰 입력 {sum(e.get('input_tokens', 0) for e in llm_calls):,} / "
+            f"출력 {sum(e.get('output_tokens', 0) for e in llm_calls):,}",
+            "",
+            "| # | 응답 ID | 지연(ms) | 입력 토큰 | 출력 토큰 | 도구 호출 |",
+            "|---|---|---|---|---|---|",
+        ]
+        for i, e in enumerate(llm_calls, 1):
+            called = ", ".join(f"`{n}`" for n in (e.get("tool_calls") or [])) or "—"
+            lines.append(
+                f"| {i} | {e.get('response_id') or '-'} | {e.get('latency_ms', 0)} | "
+                f"{e.get('input_tokens', 0):,} | {e.get('output_tokens', 0):,} | {called} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -222,11 +257,12 @@ def run_event(
         report = _report(run_id, event, posting, gate, trace, status, "", outbox, [], None)
         (run_dir / "report.md").write_text(report, encoding="utf-8")
         result = RunResult(run_id, event_id, status, gate.reason_code, gate.action,
-                           trace.path, run_dir / "report.md")
+                           trace.path, run_dir / "report.md", model=model_spec)
         (run_dir / "result.json").write_text(
             json.dumps(result.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
         return result
 
+    trace.add("model", spec=model_spec)
     final_text = ""
     ctx = RunContext(
         store=store, posting=posting, event=event, profile=profile, gate=gate,
@@ -239,6 +275,7 @@ def run_event(
     logged = _log_messages(trace, state["messages"])
 
     interrupted = state.get("__interrupt__")
+    approval: list[dict[str, Any]] = []
     if interrupted:
         approval = approval_request(interrupted[0].value)
         trace.add("interrupt", requests=approval,
@@ -263,14 +300,14 @@ def run_event(
             break
 
     outputs = [_safe_rel(p) for p in sorted(outbox.rglob("*")) if p.is_file()]
-    if interrupted and decision == "none":
-        status = "awaiting_approval"
+    if trace.of("action"):
+        status = "acted"
     elif decision == "reject":
         status = "rejected"
-    elif decision == "approve":
-        status = "acted"
+    elif interrupted:
+        status = "awaiting_approval"
     else:
-        status = "acted" if any(t.get("name") for t in trace.of("action")) else "awaiting_approval"
+        status = "briefed"
 
     trace.add("outcome", status=status, reason_code=gate.reason_code,
               message_sent=bool(trace.of("action")), outputs=outputs)
@@ -288,29 +325,40 @@ def run_event(
 
     report = _report(run_id, event, posting, gate, trace, status, final_text, outbox, approval, decision)
     (run_dir / "report.md").write_text(report, encoding="utf-8")
+    llm_calls = len(trace.of("llm"))
     (run_dir / "result.json").write_text(
         json.dumps(RunResult(run_id, event_id, status, gate.reason_code, gate.action,
-                             trace.path, run_dir / "report.md", outputs, final_text, approval).as_dict(),
+                             trace.path, run_dir / "report.md", outputs, final_text, approval,
+                             model=model_spec, llm_calls=llm_calls).as_dict(),
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     return RunResult(run_id, event_id, status, gate.reason_code, gate.action,
-                     trace.path, run_dir / "report.md", outputs, final_text, approval)
+                     trace.path, run_dir / "report.md", outputs, final_text, approval,
+                     model=model_spec, llm_calls=llm_calls)
 
 
 def build_index(runs_dir: Path | str = RUNS) -> str:
     runs_dir = Path(runs_dir)
-    core, extra = [], []
+    core, llm, video = [], [], []
     for result_file in sorted(runs_dir.glob("*/result.json")):
         d = json.loads(result_file.read_text(encoding="utf-8"))
-        row = (f"| [{d['run_id']}]({d['run_id']}/report.md) | {d['event_id']} | {d['status']} | "
-               f"{d['action']}/{d['reason_code']} | {len(d['outputs'])}개 |")
-        (core if d["run_id"].startswith("R") else extra).append(row)
-    head = ["| 기록 | 이벤트 | 상태 | 판단 | 결과물 |", "|---|---|---|---|---|"]
+        row = (f"| [{d['run_id']}]({d['run_id']}/report.md) | {d['event_id']} | `{d.get('model', 'rule')}` | "
+               f"{d['status']} | {d['action']}/{d['reason_code']} | {len(d['outputs'])}개 |")
+        if d["run_id"].startswith("R"):
+            core.append(row)
+        elif d["run_id"].startswith("L"):
+            llm.append(row)
+        else:
+            video.append(row)
+    head = ["| 기록 | 이벤트 | 모델 | 상태 | 판단 | 결과물 |", "|---|---|---|---|---|---|"]
     text = ["# 실행 기록 모음", "", "## 핵심 기록 — 제출용 5건 (R5는 프로필 2종으로 두 번)", ""]
     text += head + sorted(core)
-    if extra:
+    if llm:
+        text += ["", "## 실 LLM 실행 기록 (L*) — OpenAI Responses API 스트리밍", ""]
+        text += head + sorted(llm)
+    if video:
         text += ["", "## 영상 촬영용 재실행 (V*) — 데모 영상에 나온 그대로의 실행", ""]
-        text += head + sorted(extra)
+        text += head + sorted(video)
     out = "\n".join(text) + "\n"
     (runs_dir / "index.md").write_text(out, encoding="utf-8")
     return out
