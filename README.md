@@ -17,6 +17,7 @@
 | 제출 체크리스트 (요강 대응표) | `submission/제출_체크리스트.md` |
 | 검증 기록 (테스트·실행·영상·기획서 확인) | `submission/검증_기록.md` |
 | 실행 기록 5건 | `runs/index.md` → `runs/R1` … `runs/R5b` |
+| GitHub 공개 저장소 | https://github.com/wizyune/miri-personal-agent |
 
 ## 1. 문제와 사용 전후
 
