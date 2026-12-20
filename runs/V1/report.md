@@ -4,6 +4,7 @@
 - 이벤트: E1 · posting_arrived · 메일 · 2026-12-14T08:05:00+09:00
 - 공고: p-1201 2026 장애인 창업 아이디어 공모전 (한국장애인개발원)
 - 마감: 2026-12-19T18:00:00+09:00 · rev 1
+- 모델: `rule` — LLM 호출 없음
 
 ## 1. 입력
 
@@ -45,7 +46,7 @@
 | 2 | `check_archive` | 기록 0건 |
 | 3 | `check_eligibility` | 자격 충족 (3개 조항) |
 | 4 | `write_briefing_card` | V1/outbox/briefing_p-1201.html (근거 3건 검증) |
-| 5 | `write_draft` | V1/outbox/draft_p-1201.md (1153자) |
+| 5 | `write_draft` | V1/outbox/draft_p-1201.md (1154자) |
 
 ## 6. 근거 인용 검증
 

@@ -4,6 +4,8 @@
   "status": "silent",
   "action": "silent",
   "reason_code": "already_submitted",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/V3/trace.jsonl",
   "report": "runs/V3/report.md",
   "outputs": [],

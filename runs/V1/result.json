@@ -4,6 +4,8 @@
   "status": "awaiting_approval",
   "action": "act",
   "reason_code": "deadline_in_window",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/V1/trace.jsonl",
   "report": "runs/V1/report.md",
   "outputs": [

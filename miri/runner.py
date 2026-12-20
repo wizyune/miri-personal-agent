@@ -11,7 +11,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langgraph.types import Command
 
-from .agent import approval_request, build_agent
+from .agent import MEMORY_SOURCES, SKILL_SOURCES, approval_request, build_agent, initial_files, workspace_files
 from .policy import check_eligibility, gate_event
 from .store import KST, Store, load_archive, now_iso, parse_dt, save_archive
 from .tools import RunContext, Trace
@@ -263,6 +263,8 @@ def run_event(
         return result
 
     trace.add("model", spec=model_spec)
+    trace.add("workspace", memory=MEMORY_SOURCES, skills=SKILL_SOURCES,
+              files=sorted(workspace_files()))
     final_text = ""
     ctx = RunContext(
         store=store, posting=posting, event=event, profile=profile, gate=gate,
@@ -271,7 +273,8 @@ def run_event(
     )
     agent = build_agent(ctx, model_spec=model_spec, scenario=ctx.scenario)
     cfg = {"configurable": {"thread_id": run_id}}
-    state = agent.invoke({"messages": [{"role": "user", "content": _event_prompt(event, posting.title)}]}, cfg)
+    state = agent.invoke({"messages": [{"role": "user", "content": _event_prompt(event, posting.title)}],
+                          "files": initial_files()}, cfg)
     logged = _log_messages(trace, state["messages"])
 
     interrupted = state.get("__interrupt__")

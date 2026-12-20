@@ -1,11 +1,11 @@
 {
   "version": "2026-12-14",
   "user": {
-    "name": "최윤",
-    "handle": "@geukrim",
+    "name": "김하늘",
+    "handle": "@haneul_example",
     "team": "극림",
     "timezone": "Asia/Seoul",
-    "location": "수원"
+    "location": "한국"
   },
   "goals": [
     "매달 현금 흐름 100만 원 이상 만들기",
@@ -15,11 +15,17 @@
   "preferences": {
     "offline_attendance": false,
     "alert_window_days": 7,
-    "quiet_hours": ["22:00", "08:00"],
+    "quiet_hours": [
+      "22:00",
+      "08:00"
+    ],
     "max_effort_hours": 8,
     "prefer_cash_award": true,
     "no_credit_check": true,
-    "approval_required_for": ["submit_application", "send_message"]
+    "approval_required_for": [
+      "submit_application",
+      "send_message"
+    ]
   },
   "capabilities": {
     "offline_attendance": false,
@@ -32,8 +38,13 @@
   "age": 44,
   "team_size": 1,
   "history": {
-    "applied": ["p-1209"],
+    "applied": [
+      "p-1209"
+    ],
     "declined": [],
-    "blocked": ["신용조회 동의가 필요한 사업은 신용 상태 때문에 결격"]
-  }
+    "blocked": [
+      "신용조회 동의가 필요한 사업은 신용 상태 때문에 결격"
+    ]
+  },
+  "pseudonym_note": "가명 예시 프로필 — 실제 인물의 연락처·식별 정보는 들어 있지 않다."
 }

@@ -1,12 +1,12 @@
 {
   "version": "2026-12-14",
-  "note": "개인화 실험용 프로필 A — 오프라인 참석이 가능한 사용자. R5에서 profile.json(불가)과 비교한다.",
+  "note": "개인화 실험용 프로필 A — 오프라인 참석이 가능한 사용자(가명 예시). R5에서 profile.json(불가)과 비교한다.",
   "user": {
-    "name": "최윤",
-    "handle": "@geukrim",
+    "name": "김하늘",
+    "handle": "@haneul_example",
     "team": "극림",
     "timezone": "Asia/Seoul",
-    "location": "수원"
+    "location": "한국"
   },
   "goals": [
     "매달 현금 흐름 100만 원 이상 만들기",
@@ -15,7 +15,10 @@
   "preferences": {
     "offline_attendance": true,
     "alert_window_days": 7,
-    "quiet_hours": ["22:00", "08:00"],
+    "quiet_hours": [
+      "22:00",
+      "08:00"
+    ],
     "max_effort_hours": 8,
     "prefer_cash_award": true,
     "no_credit_check": true
@@ -30,5 +33,11 @@
   },
   "age": 44,
   "team_size": 1,
-  "history": {"applied": ["p-1209"], "declined": []}
+  "history": {
+    "applied": [
+      "p-1209"
+    ],
+    "declined": []
+  },
+  "pseudonym_note": "가명 예시 프로필 — 실제 인물의 연락처·식별 정보는 들어 있지 않다."
 }

@@ -4,6 +4,8 @@
   "status": "silent",
   "action": "silent",
   "reason_code": "ineligible",
+  "model": "rule",
+  "llm_calls": 0,
   "trace": "runs/V5b/trace.jsonl",
   "report": "runs/V5b/report.md",
   "outputs": [],

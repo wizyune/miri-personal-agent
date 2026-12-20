@@ -4,6 +4,7 @@
 - 이벤트: E5 · posting_arrived · 메일 · 2026-12-14T11:00:00+09:00
 - 공고: p-1203 지역사회 문제해결 아이디어 경진대회 (전남대학교 창업중심대학사업단)
 - 마감: 2026-12-18T18:00:00+09:00 · rev 1
+- 모델: `rule` — LLM 호출 없음
 
 ## 1. 입력
 
@@ -45,7 +46,7 @@
 | 2 | `check_archive` | 기록 0건 |
 | 3 | `check_eligibility` | 자격 충족 (2개 조항) |
 | 4 | `write_briefing_card` | V5a/outbox/briefing_p-1203.html (근거 3건 검증) |
-| 5 | `write_draft` | V5a/outbox/draft_p-1203.md (1059자) |
+| 5 | `write_draft` | V5a/outbox/draft_p-1203.md (1060자) |
 
 ## 6. 근거 인용 검증
 

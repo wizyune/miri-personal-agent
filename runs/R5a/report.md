@@ -46,7 +46,7 @@
 | 2 | `check_archive` | 기록 0건 |
 | 3 | `check_eligibility` | 자격 충족 (2개 조항) |
 | 4 | `write_briefing_card` | R5a/outbox/briefing_p-1203.html (근거 3건 검증) |
-| 5 | `write_draft` | R5a/outbox/draft_p-1203.md (1059자) |
+| 5 | `write_draft` | R5a/outbox/draft_p-1203.md (1060자) |
 
 ## 6. 근거 인용 검증
 

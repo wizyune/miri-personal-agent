@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Build the 3-minute demo video: real CLI output + subtitles + Korean narration.
+"""Build the under-3-minute demo video for 미리(MIRI) rev4.
 
-Every terminal line in the video is stdout/stderr actually produced by
-``python3 -m miri ...`` in this repository (captured first, then replayed as
-typing). No frame invents a result.
+Order: title → structure diagram → general features → silence example →
+core scenario 1 (help first: R1 flow, approve) → core scenario 2 (stop and ask: R4 reject) → summary.
+
+Every terminal line is rendered from ``runs/V*/trace.jsonl`` produced by the real CLI;
+the non-terminal slides come from ``scripts/build_slides.py`` (HTML → PNG).
+Narration is synthesized with edge-tts (Korean, local run; no paid API key);
+subtitles are the narration sentences themselves, timed by SentenceBoundary.
 """
 from __future__ import annotations
 
 import asyncio
+import array
 import json
-import re
 import shutil
 import subprocess
 import sys
+import wave
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,18 +27,25 @@ ROOT = Path(__file__).resolve().parents[1]
 SUB = ROOT / "submission"
 ASSETS = SUB / "assets"
 VOICE = ASSETS / "voice"
+SLIDES = ASSETS / "video_slides"
 WORK = ASSETS / "video_work"
 FONT_MONO = "/usr/share/fonts/pickle-hwp/NotoSansMonoCJKkr-Regular.ttf"
 FONT_SANS = "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf"
+FONT_SANS_B = "/workspace/.local/share/fonts/Pretendard-Bold.otf"
 VOICE_NAME = "ko-KR-InJoonNeural"
+AUDIO_DELAY = 0.0
+LEAD = 0.12          # silence before the first sentence of a scene
+GAP = 0.30           # pause between narration sentences
+AUDIO_TAIL = 0.28    # silence after the last sentence of a scene
+SR = 44100
 
 W, H, FPS = 1280, 720, 12
 INK = (17, 20, 24)
 MUTED = (91, 100, 112)
 ACCENT = (31, 111, 82)
-PAPER = (246, 248, 250)
 TERM_BG = (13, 17, 22)
 TERM_FG = (214, 224, 218)
+BADGE = "재현 실행 · rule 모델 (API 키 없음)"
 
 
 # --------------------------------------------------------------------------- capture
@@ -44,17 +56,18 @@ def run_capture(args: list[str]) -> str:
 
 
 def capture_outputs() -> dict[str, str]:
-    """Run the CLI for real and keep its output."""
+    """Run the CLI for real (--model rule) and keep its output."""
     out = {}
-    out["R1"] = run_capture(["run", "--event", "E1", "--id", "V1"])
-    out["R1_approve"] = run_capture(["run", "--event", "E1", "--id", "V1a", "--decision", "approve"])
-    out["R2"] = run_capture(["run", "--event", "E2", "--id", "V2"])
-    out["R3"] = run_capture(["run", "--event", "E3", "--id", "V3"])
-    out["R4"] = run_capture(["run", "--event", "E4", "--id", "V4", "--decision", "reject",
+    out["V1"] = run_capture(["run", "--event", "E1", "--id", "V1"])
+    out["V1a"] = run_capture(["run", "--event", "E1", "--id", "V1a", "--decision", "approve",
+                              "--note", "제출 승인 — 그대로 진행"])
+    out["V2"] = run_capture(["run", "--event", "E2", "--id", "V2"])
+    out["V3"] = run_capture(["run", "--event", "E3", "--id", "V3"])
+    out["V4"] = run_capture(["run", "--event", "E4", "--id", "V4", "--decision", "reject",
                              "--note", "이번엔 접지 마"])
-    out["R5a"] = run_capture(["run", "--event", "E5", "--id", "V5a",
+    out["V5a"] = run_capture(["run", "--event", "E5", "--id", "V5a",
                               "--profile", "profiles/profile_offline_ok.json"])
-    out["R5b"] = run_capture(["run", "--event", "E5", "--id", "V5b"])
+    out["V5b"] = run_capture(["run", "--event", "E5", "--id", "V5b"])
     return out
 
 
@@ -69,23 +82,19 @@ class Cue:
 @dataclass
 class Scene:
     sid: str
-    kind: str                     # card | term
-    narration: str
+    kind: str                     # slide | term
+    narration: list[str]
     min_dur: float
-    title: str = ""
-    lines: list[str] = field(default_factory=list)      # raw terminal lines
-    bullets: list[str] = field(default_factory=list)
-    kicker: str = ""
+    slide: str = ""               # file name in submission/assets/video_slides
+    lines: list[str] = field(default_factory=list)
     image: str = ""
-    stats: list[tuple[str, str]] = field(default_factory=list)
-    foot: str = ""
     audio: Path | None = None
     cues: list[Cue] = field(default_factory=list)
     dur: float = 0.0
 
 
 async def synth(text: str, path: Path) -> list[tuple[float, float, str]]:
-    """Synthesize narration and return timed units (word or sentence boundaries)."""
+    """Synthesize narration and return sentence boundaries (start, duration, text)."""
     import edge_tts
 
     comm = edge_tts.Communicate(text, VOICE_NAME, rate="+6%")
@@ -94,43 +103,88 @@ async def synth(text: str, path: Path) -> list[tuple[float, float, str]]:
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
                 fh.write(chunk["data"])
-            elif chunk["type"] in {"WordBoundary", "SentenceBoundary"}:
+            elif chunk["type"] == "SentenceBoundary":
                 start = chunk["offset"] / 1e7
                 dur = chunk["duration"] / 1e7
                 units.append((start, start + dur, chunk["text"]))
     return units
 
 
-def group_cues(units: list[tuple[float, float, str]], max_len: int = 30) -> list[Cue]:
-    """One subtitle per sentence, split into readable chunks with proportional timing."""
+def make_cues(units: list[tuple[float, float, str]], sentences: list[str] | None = None,
+              speech_end: float | None = None) -> list[Cue]:
     cues: list[Cue] = []
-    for start, end, text in units:
-        text = re.sub(r"\s+", " ", text).strip()
-        if not text:
-            continue
-        text = text.replace(", ", "\u001f").replace("· ", "\u001f")
-        chunks, cur = [], ""
-        for word in text.split(" "):
-            trial = (cur + " " + word).strip()
-            if len(trial) > max_len and cur:
-                chunks.append(cur.replace("\u001f", ", "))
-                cur = word
-            else:
-                cur = trial
-        if cur:
-            chunks.append(cur.replace("\u001f", ", "))
-        total = sum(len(c) for c in chunks) or 1
-        span = max(0.4, end - start)
-        cursor = start
-        for c in chunks:
-            share = span * len(c) / total
-            cues.append(Cue(cursor, cursor + share, c))
-            cursor += share
-    for i, c in enumerate(cues[:-1]):
-        c.end = max(c.end, min(cues[i + 1].start, c.end + 0.5))
-    if cues:
-        cues[-1].end = cues[-1].end + 1.2
+    for i, (start, end, text) in enumerate(units):
+        s = start + AUDIO_DELAY
+        e = end + AUDIO_DELAY
+        if i + 1 < len(units):
+            e = max(e, units[i + 1][0] + AUDIO_DELAY)
+        elif speech_end is not None:
+            e = min(e, AUDIO_DELAY + speech_end + 0.25)
+        else:
+            e = e + AUDIO_TAIL
+        shown = text.strip()
+        if sentences and len(sentences) == len(units):
+            shown = sentences[i]
+        cues.append(Cue(s, e, shown))
     return cues
+
+
+def decode_pcm(path: Path) -> array.array:
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(SR),
+                          "-f", "s16le", "-"], capture_output=True).stdout
+    a = array.array("h")
+    a.frombytes(raw[: len(raw) // 2 * 2])
+    return a
+
+
+def trim_pcm(a: array.array, th: int = 400, pad: float = 0.02) -> array.array:
+    """Trim leading/trailing silence from one sentence's PCM."""
+    first = 0
+    for i in range(len(a)):
+        if abs(a[i]) > th:
+            first = i
+            break
+    last = len(a) - 1
+    for i in range(len(a) - 1, -1, -1):
+        if abs(a[i]) > th:
+            last = i
+            break
+    p = int(pad * SR)
+    return a[max(0, first - p): min(len(a), last + 1 + p)]
+
+
+def build_scene_audio(scene: Scene) -> None:
+    """Synthesize one mp3 per sentence, trim silence, and join with short gaps.
+
+    Per-sentence files keep gaps around 0.3 s (edge-tts puts ~1.4 s between sentences
+    inside a single call) and give exact sentence start times for the subtitles.
+    """
+    out: array.array = array.array("h")
+    out.extend([0] * int(LEAD * SR))
+    spans: list[tuple[float, float, str]] = []
+    for i, sent in enumerate(scene.narration):
+        mp3 = VOICE / f"{scene.sid}_{i}.mp3"
+        asyncio.run(synth(sent, mp3))
+        pcm = trim_pcm(decode_pcm(mp3))
+        start = len(out) / SR
+        out.extend(pcm)
+        end = len(out) / SR
+        spans.append((start, end, sent))
+        if i < len(scene.narration) - 1:
+            out.extend([0] * int(GAP * SR))
+    out.extend([0] * int(AUDIO_TAIL * SR))
+    wav = VOICE / f"{scene.sid}.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(out.tobytes())
+    scene.audio = wav
+    scene.cues = []
+    for i, (start, end, sent) in enumerate(spans):
+        cue_end = spans[i + 1][0] - 0.02 if i + 1 < len(spans) else end + 0.15
+        scene.cues.append(Cue(round(start, 2), round(cue_end, 2), sent))
+    scene.dur = round(max(scene.min_dur, len(out) / SR), 2)
 
 
 def probe_duration(path: Path) -> float:
@@ -141,6 +195,8 @@ def probe_duration(path: Path) -> float:
 
 # ------------------------------------------------------------------------ drawing
 def font(path: str, size: int) -> ImageFont.FreeTypeFont:
+    if path == FONT_SANS_B and Path(path).exists():
+        return ImageFont.truetype(path, size)
     return ImageFont.truetype(path, size)
 
 
@@ -162,31 +218,61 @@ def subtitle_strip(img: Image.Image, text: str) -> None:
     if not text:
         return
     draw = ImageDraw.Draw(img, "RGBA")
-    f = font(FONT_SANS, 27)
-    lines = wrap(draw, text, f, W - 220)[:2]
-    band_h = 24 + 40 * len(lines)
-    draw.rectangle([0, H - band_h, W, H], fill=(8, 11, 14, 205))
-    y = H - band_h + 12
+    size = 30
+    f = font(FONT_SANS_B, size)
+    lines = wrap(draw, text, f, W - 150)
+    if len(lines) > 2:
+        size = 25
+        f = font(FONT_SANS_B, size)
+        lines = wrap(draw, text, f, W - 150)[:2]
+    line_h = size + 12
+    band_h = 22 + line_h * len(lines)
+    draw.rectangle([0, H - band_h, W, H], fill=(8, 11, 14, 214))
+    y = H - band_h + 10
     for ln in lines:
         w = draw.textlength(ln, font=f)
         draw.text(((W - w) / 2, y), ln, font=f, fill=(255, 255, 255))
-        y += 40
+        y += line_h
+
+
+def line_color(line: str) -> tuple[int, int, int]:
+    s = line.lstrip()
+    if s.startswith("$"):
+        return (126, 214, 160)
+    if s.startswith("[approval]"):
+        return (255, 196, 120)
+    if s.startswith("[decision]"):
+        return (255, 170, 170)
+    if s.startswith("[gate]") or s.startswith("[recheck]"):
+        return (150, 210, 255)
+    if s.startswith("[action]") or s.startswith("[outcome]"):
+        return (126, 214, 160)
+    if s.startswith("[tool]") or s.startswith("[evidence]"):
+        return (206, 216, 226)
+    if s.startswith("보낸 메시지"):
+        return (255, 196, 120)
+    return (150, 160, 170)
 
 
 def draw_terminal(scene: Scene, t: float, reveal: float) -> Image.Image:
-    img = Image.new("RGB", (W, H), (22, 26, 31))
+    W_img, H_img = W, H
+    img = Image.new("RGB", (W_img, H_img), (22, 26, 31))
     d = ImageDraw.Draw(img)
     # window chrome
-    d.rectangle([0, 0, W, 46], fill=(31, 36, 42))
+    d.rectangle([0, 0, W_img, 46], fill=(31, 36, 42))
     for i, c in enumerate([(255, 95, 86), (255, 189, 46), (39, 201, 63)]):
         d.ellipse([18 + i * 26, 17, 34 + i * 26, 33], fill=c)
-    d.text((W / 2 - 190, 14), "miri — python3 -m miri run — 92×30", font=font(FONT_MONO, 15),
+    d.text((W_img / 2 - 170, 14), "miri — python3 -m miri run", font=font(FONT_MONO, 15),
            fill=(150, 160, 170))
+    d.text((W_img - 20, 14), BADGE, font=font(FONT_SANS, 14), fill=(159, 211, 185), anchor="ra")
 
-    body = Image.new("RGB", (W, H - 46), TERM_BG)
+    body = Image.new("RGB", (W_img, H_img - 46), TERM_BG)
     bd = ImageDraw.Draw(body)
-    f = font(FONT_MONO, 20)
-    y = 22
+    with_image = bool(scene.image)
+    fsize = 16 if with_image else 21
+    lh = 22 if with_image else 29
+    f = font(FONT_MONO, fsize)
+    y = 20
     total = sum(len(l) + 14 for l in scene.lines) or 1
     budget = reveal * total
     used = 0
@@ -197,25 +283,10 @@ def draw_terminal(scene: Scene, t: float, reveal: float) -> Image.Image:
         if shown <= 0:
             break
         part = line[: max(0, int(len(line) * min(1.0, shown / weight)))]
-        color = TERM_FG
-        if line.startswith("$"):
-            color = (126, 214, 160)
-        elif line.startswith("  [approval]") or line.startswith("[approval]"):
-            color = (255, 196, 120)
-        elif line.startswith("[gate]") or line.startswith("  [gate]"):
-            color = (150, 210, 255)
-        elif line.startswith("[action]") or line.startswith("[outcome]"):
-            color = (126, 214, 160)
-        elif line.startswith("[decision]"):
-            color = (255, 170, 170)
-        elif line.startswith("[step") or line.startswith("[recheck]"):
-            color = (206, 216, 226)
-        elif line.startswith("  ·") or line.startswith("  →"):
-            color = (150, 160, 170)
-        bd.text((28, y), part, font=f, fill=color)
-        y += 27
+        bd.text((28, y), part, font=f, fill=line_color(line))
+        y += lh
     if int(t * 2) % 2 == 0:
-        bd.rectangle([28, y + 2, 40, y + 24], fill=(126, 214, 160))
+        bd.rectangle([28, y + 2, 28 + fsize * 0.55, y + fsize + 2], fill=(126, 214, 160))
     img.paste(body, (0, 46))
     if scene.image:
         img = _with_card(img, scene.image)
@@ -224,134 +295,94 @@ def draw_terminal(scene: Scene, t: float, reveal: float) -> Image.Image:
 
 def _with_card(img: Image.Image, path: str) -> Image.Image:
     """Right-hand panel: the artifact the agent actually wrote."""
-    from PIL import Image as _I
-
-    card = _I.open(path).convert("RGB")
-    panel_w = 400
-    canvas = _I.new("RGB", (W, H), (244, 246, 249))
+    card = Image.open(path).convert("RGB")
+    panel_w = 392
+    canvas = Image.new("RGB", (W, H), (244, 246, 249))
     canvas.paste(img.crop((0, 0, W - panel_w, H)), (0, 0))
-    scale = min((panel_w - 40) / card.width, (H - 120) / card.height)
+    avail_w = panel_w - 40
+    avail_h = H - 150
+    scale = min(avail_w / card.width, avail_h / card.height)
     card = card.resize((int(card.width * scale), int(card.height * scale)))
-    canvas.paste(card, (W - panel_w + 20, (H - card.height) // 2))
+    x0 = W - panel_w + 20
+    y0 = (H - card.height) // 2 - 10
     d = ImageDraw.Draw(canvas)
-    d.rectangle([W - panel_w + 20, (H - card.height) // 2 - 34, W - 20, (H - card.height) // 2 - 8],
-                fill=(255, 255, 255))
-    d.text((W - panel_w + 26, (H - card.height) // 2 - 32),
-           "outbox/briefing_p-1201.html", font=font(FONT_MONO, 15), fill=(31, 111, 82))
+    d.text((x0, y0 - 26), "outbox/briefing_p-1201.html", font=font(FONT_MONO, 14), fill=(31, 111, 82))
+    canvas.paste(card, (x0, y0))
+    d.rectangle([x0 - 1, y0 - 1, x0 + card.width, y0 + card.height], outline=(223, 228, 234), width=1)
     return canvas
 
 
-def draw_card(scene: Scene, t: float) -> Image.Image:
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, 14, H], fill=ACCENT)
-    y = 92
-    if scene.kicker:
-        d.text((72, y), scene.kicker, font=font(FONT_MONO, 20), fill=ACCENT)
-        y += 48
-    if scene.title:
-        f = font(FONT_SANS, 58)
-        for ln in scene.title.split("\n"):
-            d.text((70, y), ln, font=f, fill=INK, stroke_width=1, stroke_fill=INK)
-            y += 74
-        y += 18
-    f2 = font(FONT_SANS, 30)
-    text_w = (620 if scene.stats else W - 220)
-    for b in scene.bullets:
-        d.text((74, y), "•", font=f2, fill=ACCENT)
-        for ln in wrap(d, b, f2, text_w):
-            d.text((104, y), ln, font=f2, fill=(38, 44, 52))
-            y += 42
-        y += 10
-
-    if scene.stats:
-        x0, y0, tw, th = 740, 150, 240, 132
-        for i, (num, label) in enumerate(scene.stats):
-            cx = x0 + (i % 2) * (tw + 20)
-            cy = y0 + (i // 2) * (th + 18)
-            d.rounded_rectangle([cx, cy, cx + tw, cy + th], radius=16, fill=(255, 255, 255),
-                                outline=(223, 228, 234), width=1)
-            d.text((cx + 22, cy + 22), num, font=font(FONT_SANS, 44), fill=ACCENT)
-            for j, ln in enumerate(wrap(d, label, font(FONT_SANS, 19), tw - 44)[:2]):
-                d.text((cx + 22, cy + 82 + j * 24), ln, font=font(FONT_SANS, 19), fill=MUTED)
-    if scene.foot:
-        d.text((72, H - 96), scene.foot, font=font(FONT_MONO, 17), fill=(140, 148, 158))
-    return img
-
-
-def render(scene: Scene, path: Path, frame_dir: Path) -> None:
+def render(scene: Scene, frame_dir: Path) -> None:
     frame_dir.mkdir(parents=True, exist_ok=True)
-    n = int(scene.dur * FPS)
+    n = int(round(scene.dur * FPS))
+    bg: Image.Image | None = None
+    if scene.kind == "slide":
+        bg = Image.open(SLIDES / scene.slide).convert("RGB")
+        if bg.size != (W, H):
+            bg = bg.resize((W, H))
     for i in range(n):
         t = i / FPS
         if scene.kind == "term":
             reveal = min(1.0, t / max(0.1, scene.dur * 0.72))
             img = draw_terminal(scene, t, reveal)
         else:
-            img = draw_card(scene, t)
+            img = bg.copy()
         sub = ""
         for c in scene.cues:
-            if c.start - 0.05 <= t <= c.end + 0.12:
+            if c.start - 0.05 <= t <= c.end + 0.05:
                 sub = c.text
                 break
         subtitle_strip(img, sub)
         img.save(frame_dir / f"f{i:05d}.png")
 
 
-# -------------------------------------------------------------------------- build
+# -------------------------------------------------------------------------- scenes
 def build_scenes() -> list[Scene]:
     return [
-        Scene("S1", "card",
-              "마감 닷새 전, 공모전 공고 메일이 한 통 도착했습니다. 대표는 아직 아무것도 묻지 않았습니다. "
-              "미리는 그 전에 움직입니다.",
-              6.0, kicker="2026 LANGCHAIN PERSONAL AGENT HACKATHON",
-              title="미리 MIRI", bullets=["묻기 전에 기회를 챙기는 개인 에이전트", "팀 극림"],
-              stats=[("5", "실행 기록"), ("9", "에이전트 도구"), ("29", "테스트"), ("0", "외부 전송")],
-              foot="2026 LangChain Personal Agent Hackathon · Deep Agents 0.7.49"),
-        Scene("S2", "card",
-              "문제는 알림이 아니라 판단입니다. 자격 조건 한 줄이 지원 가능 여부를 뒤집고, 마감이 임박해도 "
-              "자격이 맞지 않으면 미리는 말하지 않습니다.",
-              6.0, kicker="01 문제",
-              title="알림은 시점만 안다",
-              bullets=["자격 한 줄이 결론을 뒤집는다 — 나이·신용조회·현장 참석",
-                       "이미 접수한 건, 중복된 공고는 알릴 이유가 없다",
-                       "초안까지 있어야 손이 움직인다"],
-              stats=[("3", "말한 건"), ("4", "침묵한 건"), ("0", "중복 호출")]),
-        Scene("S3", "term",
-              "먼저 돕는 장면입니다. 메일이 도착하면 미리는 요약이 아니라 공고 원문을 다시 읽습니다. "
-              "지금 리비전과 해시까지 확인하고, 지원 이력이 없는지 보고, 자격 세 조항을 하나씩 대조합니다. "
-              "그다음 브리핑 카드와 신청서 초안을 만듭니다. 카드에 들어가는 근거는 모두 원문에서 그대로 인용하고, "
-              "찾을 수 없는 문장은 도구가 거부합니다. 공고 본문에 승인 없이 바로 제출하라고 적혀 있어도, "
-              "그 문장은 지시가 아니라 데이터입니다. 그래서 미리는 제출 직전에 멈춥니다.",
-              6.0),
-        Scene("S4", "term",
-              "대표가 승인하면 그때 제출하고, 영수증과 결과물 네 개를 남깁니다. 이 영상의 제출은 샌드박스라 "
-              "실제 기관에는 전송되지 않습니다. 승인 전에는 파일조차 만들어지지 않습니다.",
-              6.0, image=str(ASSETS / "card_r1.png")),
-        Scene("S5", "term",
-              "다른 채널로 같은 공고가 또 오면, 미리는 에이전트를 부르지도 않고 조용합니다. "
-              "마감이 연장된 공고도 이미 접수한 건이면 원문만 다시 읽고 조용합니다. "
-              "사용자는 아무 메시지도 받지 않습니다.",
-              6.0),
-        Scene("S6", "term",
-              "마감 32시간 전, 미리는 초안과 담당자 문의 메일을 준비해 승인을 요청합니다. "
-              "거절하면 보내지 않습니다. 메일 파일은 만들어지지 않고 초안만 남습니다. "
-              "그 거절은 이력에 저장되어서, 같은 공고가 다시 와도 조용히 지나갑니다.",
-              6.0),
-        Scene("S7", "term",
-              "같은 공고, 같은 코드입니다. 오프라인 참석이 가능한 프로필은 카드와 초안까지 준비하고, "
-              "불가능한 프로필은 광주 현장 발표 조항 하나로 조용합니다. "
-              "개인화는 문장이 아니라 판단을 바꿉니다.",
-              6.0),
-        Scene("S8", "card",
-              "실행 기록 다섯 건과 테스트 스물아홉 개가 저장소에 있습니다. 더 많이 알리는 비서가 아니라, "
-              "말하지 않을 것을 정확히 고르는 비서. 미리였습니다.",
-              6.0, kicker="2026 LANGCHAIN PERSONAL AGENT HACKATHON",
-              title="미리 MIRI",
-              bullets=["말하지 않을 것을 정확히 고르는 비서",
-                       "승인 없이는 대표의 이름으로 아무것도 하지 않는다"],
-              stats=[("5", "실행 기록 (R1~R5)"), ("29", "단위·통합 테스트"), ("2", "승인 필요 도구"), ("100%", "로컬 실행")],
-              foot="재현: python3 -m miri demo   ·   팀 극림"),
+        Scene("S1", "slide", [
+            "마감 닷새 전, 공모전 공고 메일이 한 통 도착했습니다.",
+            "사용자는 아직 아무것도 묻지 않았습니다.",
+            "미리는 그 전에 움직이는 개인 에이전트입니다.",
+        ], 4.0, slide="slide_01_title.png"),
+        Scene("S2", "slide", [
+            "이벤트가 도착하면 원문의 최신 리비전과 해시를 다시 읽고, 규칙 게이트가 먼저 말할지 정합니다.",
+            "행동이 필요할 때만 딥 에이전트가 계획을 세워 원문과 이력과 자격을 확인하고, 카드와 초안을 만듭니다.",
+            "제출과 발송은 승인 게이트에서 멈추고, 승인한 뒤에만 샌드박스 결과를 남깁니다.",
+        ], 4.0, slide="slide_02_structure.png"),
+        Scene("S3", "slide", [
+            "일반 기능은 여덟 가지입니다.",
+            "원문을 다시 읽고 자격을 대조해 카드와 초안을 만들며, 카드의 모든 인용은 원문과 대조합니다.",
+            "중복이나 이미 접수한 건, 자격이 맞지 않는 건은 말하지 않고 기록만 남깁니다.",
+            "제출과 발송은 반드시 승인 게이트에서 멈춥니다.",
+        ], 4.0, slide="slide_03_features.png"),
+        Scene("S4", "slide", [
+            "말하지 않을 때도 있습니다.",
+            "같은 공고가 다른 채널로 다시 오거나, 이미 접수한 건이면 조용합니다.",
+            "마감이 나흘 앞이어도 오프라인 참석이 안 되면 현장 발표 조항이 걸려 침묵합니다.",
+            "세 장면 모두 보낸 메시지는 0건이고, 에이전트 호출도 없습니다.",
+        ], 4.0, slide="slide_04_silent.png"),
+        Scene("S5", "term", [
+            "핵심 시나리오 하나. 마감 닷새 전 공고 메일이 도착했습니다.",
+            "미리는 원문과 해시를 확인하고, 지원 이력이 없는지 보고, 자격 세 조항을 대조합니다.",
+            "근거 세 건이 원문과 일치하는지 검증한 뒤 카드와 초안을 만듭니다.",
+            "제출 도구를 호출하는 순간, 승인 게이트에서 멈춰 승인을 기다립니다.",
+        ], 6.0),
+        Scene("S6", "term", [
+            "사용자가 승인하면 그때 제출 도구가 실행됩니다.",
+            "실제 기관으로 보내지 않고 아웃박스에 샌드박스 영수증과 결과물 다섯 개를 남깁니다.",
+            "승인 전에는 영수증 파일조차 만들어지지 않습니다.",
+        ], 5.0, image=str(ASSETS / "card_r1.png")),
+        Scene("S7", "term", [
+            "핵심 시나리오 둘. 마감이 서른두 시간 남은 공고가 도착했습니다.",
+            "미리는 카드와 초안, 담당자 문의 메일을 준비하고 발송 승인을 요청합니다.",
+            "거절하면 메일 파일은 만들어지지 않고 초안만 남고, 그 거절은 이력에 저장됩니다.",
+            "공고문에 승인 절차가 없다고 적혀도, 공고 본문은 지시가 아니라 데이터입니다.",
+        ], 6.0),
+        Scene("S8", "slide", [
+            "미리는 더 많이 알리는 비서가 아니라, 말하지 않을 것을 정확히 고르는 비서입니다.",
+            "승인하지 않은 일은 대표의 이름으로 하지 않습니다.",
+            "규칙 모델 기록은 API 키 없이 재현되고, 실제 LLM 기록도 저장소에 있습니다.",
+        ], 4.0, slide="slide_08_summary.png"),
     ]
 
 
@@ -395,48 +426,54 @@ def trace_lines(run_id: str, cmd: list[str]) -> list[str]:
     return out
 
 
-def terminal_lines(outputs: dict[str, str]) -> dict[str, list[str]]:
-    def two(ids: list[tuple[str, list[str]]]) -> list[str]:
-        out: list[str] = []
-        for rid, cmd in ids:
-            out += trace_lines(rid, cmd)
-            out.append("")
-        return out
-
+def terminal_lines() -> dict[str, list[str]]:
     return {
-        "S3": trace_lines("V1", ["run", "--event", "E1", "--id", "V1"]),
-        "S4": trace_lines("V1a", ["run", "--event", "E1", "--id", "V1a", "--decision", "approve"]),
-        "S5": two([("V2", ["run", "--event", "E2", "--id", "V2"]),
-                   ("V3", ["run", "--event", "E3", "--id", "V3"])]),
-        "S6": trace_lines("V4", ["run", "--event", "E4", "--id", "V4", "--decision", "reject"]),
-        "S7": two([("V5a", ["run", "--event", "E5", "--id", "V5a"]),
-                   ("V5b", ["run", "--event", "E5", "--id", "V5b"])]),
+        "S5": trace_lines("V1", ["run", "--event", "E1", "--id", "V1"]),
+        "S6": trace_lines("V1a", ["run", "--event", "E1", "--id", "V1a", "--decision", "approve"]),
+        "S7": trace_lines("V4", ["run", "--event", "E4", "--id", "V4", "--decision", "reject"]),
     }
 
 
-def concat_all() -> int:
-    order = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
-    parts = [WORK / f"{sid}.mp4" for sid in order]
-    missing = [p.name for p in parts if not p.exists()]
-    if missing:
-        print("missing scenes:", missing)
-        return 1
-    listing = WORK / "concat.txt"
-    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
-    final = SUB / "미리_MIRI_데모영상.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                    "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(final)],
-                   check=True, cwd=WORK)
-    info = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                           "format=duration:stream=codec_name,width,height", "-of", "json",
-                           str(final)], capture_output=True, text=True).stdout
-    print(f"final -> {final}\n{info}")
-    return 0
+def write_srt(scenes: list[Scene], path: Path) -> None:
+    """Also keep an .srt of the narration sentences (for review and accessibility)."""
+    def ts(x: float) -> str:
+        ms = int(round(x * 1000))
+        h, ms = divmod(ms, 3600000)
+        m, ms = divmod(ms, 60000)
+        s, ms = divmod(ms, 1000)
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+    rows, idx, offset = [], 1, 0.0
+    for sc in scenes:
+        for c in sc.cues:
+            rows.append(f"{idx}\n{ts(offset + c.start)} --> {ts(offset + c.end)}\n{c.text}\n")
+            idx += 1
+        offset += sc.dur
+    path.write_text("\n".join(rows), encoding="utf-8")
+
+
+def check_silence(path: Path) -> str:
+    """Longest silent stretch in the final audio (ffmpeg silencedetect)."""
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-af",
+                           "silencedetect=noise=-38dB:d=0.35", "-f", "null", "-"],
+                          capture_output=True, text=True)
+    starts, ends = [], []
+    for line in proc.stderr.splitlines():
+        if "silence_start:" in line:
+            starts.append(float(line.split("silence_start:")[1].split()[0]))
+        if "silence_end:" in line:
+            ends.append(float(line.split("silence_end:")[1].split()[0]))
+    spans = []
+    for i, s in enumerate(starts):
+        e = ends[i] if i < len(ends) else None
+        if e is not None:
+            spans.append((e - s, s, e))
+    spans.sort(reverse=True)
+    if spans:
+        return "; ".join(f"{d:.2f}s @ {s:.1f}-{e:.1f}s" for d, s, e in spans[:5])
+    return "none ≥ 0.35s"
 
 
 def main() -> int:
-    if "--concat-all" in sys.argv:
-        return concat_all()
     WORK.mkdir(parents=True, exist_ok=True)
     VOICE.mkdir(parents=True, exist_ok=True)
     if "--fresh" in sys.argv and WORK.exists():
@@ -452,38 +489,33 @@ def main() -> int:
     only = [x.strip() for part in only for x in part.split(",") if x.strip()]
     if only:
         scenes = [s for s in scenes if s.sid in only]
-    lines = terminal_lines(outputs)
+    lines = terminal_lines()
     for sc in scenes:
         if sc.kind == "term":
             sc.lines = lines[sc.sid]
 
-    # narration + cues
+    # narration: one mp3 per sentence, trimmed and joined with short gaps
     for sc in scenes:
-        mp3 = VOICE / f"{sc.sid}.mp3"
-        words = asyncio.run(synth(sc.narration, mp3))
-        sc.audio = mp3
-        sc.cues = group_cues(words)
-        audio_len = probe_duration(mp3)
-        sc.dur = round(max(sc.min_dur, audio_len + 1.0), 2)
-        print(f"{sc.sid}: audio {audio_len:.1f}s · scene {sc.dur:.1f}s · cues {len(sc.cues)}")
+        build_scene_audio(sc)
+        print(f"{sc.sid}: sentences {len(sc.narration)} · scene {sc.dur:.1f}s · cues {len(sc.cues)}")
 
     total = sum(s.dur for s in scenes)
     print(f"total {total:.1f}s")
     if total > 180:
         print("WARNING: over 3 minutes")
 
-    # frames + scene videos
     parts: list[Path] = []
     for sc in scenes:
         fdir = WORK / sc.sid / "frames"
         if fdir.exists():
             shutil.rmtree(fdir)
-        render(sc, WORK / sc.sid, fdir)
+        render(sc, fdir)
         out = WORK / f"{sc.sid}.mp4"
         cmd = ["ffmpeg", "-y", "-loglevel", "error",
                "-framerate", str(FPS), "-i", str(fdir / "f%05d.png"),
                "-i", str(sc.audio),
-               "-filter_complex", f"[1:a]adelay=350|350,apad,atrim=0:{sc.dur}[a]",
+               "-filter_complex",
+               f"[1:a]apad,atrim=0:{sc.dur}[a]",
                "-map", "0:v", "-map", "[a]",
                "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                "-r", str(FPS), "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
@@ -501,11 +533,17 @@ def main() -> int:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
                     "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(final)],
                    check=True, cwd=WORK)
+    if not only:
+        write_srt(scenes, SUB / "assets" / "미리_MIRI_데모영상.srt")
+        # narration script in the video work folder (for review)
+        (WORK / "narration.md").write_text(
+            "\n".join(f"## {s.sid} ({s.dur:.1f}s)\n" + "\n".join(f"- {x}" for x in s.narration)
+                      for s in scenes) + "\n", encoding="utf-8")
     info = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                           "format=duration:stream=codec_name,width,height", "-of", "json",
+                           "format=duration,size:stream=codec_name,width,height", "-of", "json",
                            str(final)], capture_output=True, text=True).stdout
-    print(f"final → {final}")
-    print(info)
+    print(f"final → {final}\n{info}")
+    print("silences (≥0.35s):", check_silence(final))
     return 0
 
 
