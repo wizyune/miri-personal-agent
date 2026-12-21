@@ -239,3 +239,7 @@ python3 scripts/make_video.py --fresh
 - **rev4** (2026-12-20) — 운영진 공개 예시(`Agent-Native-Agent/personal-agent-ana` submission-kit) 기준 보완:
   기획서 전면 재구성(보고서체 제목·서문·구조→기능→시나리오→Deep Agents→기록/한계 순서), 영상 재제작(구조·기능·시나리오 순서, 문장 자막, 2분 11초),
   Deep Agents 메모리(`/memory/AGENTS.md`)·스킬 3종 추가, 가명 프로필, 테스트 32건, README 정리
+
+## 라이선스
+
+MIT License — Copyright (c) 2026 CHOI YUNE (wizyune). 전문은 [LICENSE](LICENSE)를 참고하세요.
